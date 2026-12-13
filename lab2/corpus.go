@@ -23,7 +23,7 @@ var alphabet = func() map[rune]uint8 {
 	return ids
 }()
 
-func normalize(text string) []uint8 {
+func normalize(text string, keepTrailingSpace bool) []uint8 {
 	out := make([]uint8, 0, len(text))
 	pendingSpace := false
 	for _, r := range text {
@@ -40,6 +40,9 @@ func normalize(text string) []uint8 {
 			pendingSpace = false
 		}
 		out = append(out, id)
+	}
+	if pendingSpace && keepTrailingSpace {
+		out = append(out, alphabet[' '])
 	}
 	return out
 }
@@ -101,7 +104,7 @@ func readCorpus(path string, consume func([]uint8) error) error {
 		if err != nil {
 			return fmt.Errorf("запись CSV %d: %w", row, err)
 		}
-		if err := consume(normalize(fields[column])); err != nil {
+		if err := consume(normalize(fields[column], false)); err != nil {
 			return err
 		}
 	}

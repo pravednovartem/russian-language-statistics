@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math/rand"
 	"os"
 	"strconv"
+	"time"
 )
 
 func main() {
@@ -18,15 +20,16 @@ func main() {
 }
 
 func run(args []string, out io.Writer) error {
-	const usage = "Команды: build, summary, query, export, windows. У каждой команды есть -h."
+	const usage = "Команды: build, summary, query, export, generate, windows. У каждой команды есть -h."
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		_, err := fmt.Fprintln(out, usage)
 		return err
 	}
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	indexPath := flags.String("index", "frequencies.markov", "путь к индексу частот")
-	var corpusPath, prefix string
-	var order int
+	var corpusPath, prefix, start string
+	var order, length int
+	var seed int64
 	switch args[0] {
 	case "build":
 		flags.StringVar(&corpusPath, "corpus", "corpus.csv", "CSV с колонкой text")
@@ -34,6 +37,11 @@ func run(args []string, out io.Writer) error {
 		flags.StringVar(&prefix, "prefix", "", "префикс длиной 0–13 символов")
 	case "export":
 		flags.IntVar(&order, "order", 0, "длина префикса, от 0 до 13")
+	case "generate":
+		flags.StringVar(&start, "text", "", "начало текста на русском языке")
+		flags.IntVar(&length, "length", 250, "число добавляемых символов")
+		flags.IntVar(&order, "order", maxOrder, "максимальная длина контекста")
+		flags.Int64Var(&seed, "seed", time.Now().UnixNano(), "начальное состояние генератора")
 	case "summary", "windows":
 	default:
 		return fmt.Errorf("неизвестная команда %q. %s", args[0], usage)
@@ -58,6 +66,16 @@ func run(args []string, out io.Writer) error {
 	}
 	defer index.file.Close()
 	switch args[0] {
+	case "generate":
+		if order < 0 || order > maxOrder || length < 0 {
+			return fmt.Errorf("порядок должен быть от 0 до %d, длина не может быть отрицательной", maxOrder)
+		}
+		generated, err := index.continueText(start, length, order, rand.New(rand.NewSource(seed)))
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, generated)
+		return err
 	case "windows":
 		return index.exportWindows(out)
 	case "query":
